@@ -1,1 +1,3 @@
-// Cloudflare Workers Free endpoint.\n// Never put account tokens or secrets here.\nwindow.LOOPSTICKER_PROXY_URL = "https://loopsticker.sametutku16.workers.dev";\n
+// Cloudflare Workers Free endpoint.
+// Never put account tokens or secrets here.
+window.LOOPSTICKER_PROXY_URL = "https://loopsticker.sametutku16.workers.dev";
