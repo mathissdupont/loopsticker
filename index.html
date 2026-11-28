@@ -17,7 +17,7 @@
 <footer class="footer">FFmpeg.wasm ile tarayıcıda dönüştürülür · <a href="https://github.com/ffmpegwasm/ffmpeg.wasm" target="_blank" rel="noreferrer">Açık kaynak</a></footer></main>
 <script type="module">
 import { FFmpeg } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
-const proxyEndpoint='https://loopsticker.sametutku16.workers.dev';const $=id=>document.getElementById(id),ffmpeg=new FFmpeg();let selectedFile=null,sourceUrl=null,resultUrl=null,engineReady=false;const maxUpload=100*1024*1024;
+const proxyEndpoint='https://loopsticker.sametutku16.workers.dev';const $=id=>document.getElementById(id);let ffmpeg=new FFmpeg(),selectedFile=null,sourceUrl=null,resultUrl=null,engineReady=false;const maxUpload=100*1024*1024;
 function status(msg,kind=''){const e=$('status');e.textContent=msg;e.className='status show '+kind}
 function showMediaFallback(raw){try{const u=new URL(raw);if(u.protocol!=='https:'||!u.hostname.endsWith('twimg.com'))return;$('direct-media').href=u.href;$('media-fallback').hidden=false}catch{}}
 function setFile(file){if(!file)return;if(file.size>maxUpload){status('Dosya 100 MB sınırını aşıyor. Daha küçük bir dosya seç.','error');return}selectedFile=file;if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=URL.createObjectURL(file);$('media-fallback').hidden=true;$('file-name').textContent='Seçildi: '+file.name+' · '+(file.size/1048576).toFixed(1)+' MB';$('preview').querySelectorAll('img,video').forEach(x=>x.remove());const m=file.type==='image/gif'?document.createElement('img'):document.createElement('video');m.src=sourceUrl;if(m.tagName==='VIDEO'){m.muted=true;m.loop=true;m.autoplay=true;m.playsInline=true}$('preview').append(m);$('preview-empty').hidden=true;$('result').classList.remove('show')}
