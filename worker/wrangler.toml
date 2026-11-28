@@ -1,4 +1,4 @@
-name = "loopsticker-media"
+name = "loopsticker"
 main = "index.js"
 compatibility_date = "2026-11-29"
 workers_dev = true
