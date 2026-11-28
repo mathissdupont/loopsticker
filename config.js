@@ -1,3 +1,1 @@
-// Cloudflare Workers Free endpoint. Fill this after deploying worker/.
-// Keep this endpoint public; never put account tokens or secrets here.
-window.LOOPSTICKER_PROXY_URL = "https://loopsticker-media.YOUR-SUBDOMAIN.workers.dev";
+// Cloudflare Workers Free endpoint.\n// Never put account tokens or secrets here.\nwindow.LOOPSTICKER_PROXY_URL = "https://loopsticker.sametutku16.workers.dev";\n
