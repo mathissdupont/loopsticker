@@ -1,6 +1,6 @@
 name = "loopsticker"
 main = "index.js"
-compatibility_date = "2026-11-29"
+compatibility_date = "2026-11-27"
 workers_dev = true
 
 # Keep the account on Workers Free. Do not attach Paid-only products or storage.

@@ -1,6 +1,6 @@
 name = "loopsticker"
 main = "worker/index.js"
-compatibility_date = "2026-11-29"
+compatibility_date = "2026-11-27"
 workers_dev = true
 
 # GitHub Pages still serves the static site; this config deploys only the Worker.
