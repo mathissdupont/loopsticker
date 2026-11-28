@@ -14,7 +14,7 @@ Android’de X’in Paylaş menüsünden LoopSticker’ı seçerek herkese açı
 
 1. Cloudflare hesabında ücretsiz Workers kullanımıyla `loopsticker-media` Worker oluşturun; ücretli ürüne geçmeyin ve ödeme yöntemi eklemeyin.
 2. `worker/index.js` içeriğini Worker’a yükleyin. `worker/wrangler.toml` Wrangler ayarlarını içerir.
-3. Cloudflare’ın verdiği `https://loopsticker-media.<hesap-alt-alan-adı>.workers.dev` adresini `config.js` içindeki `YOUR-SUBDOMAIN` yerine yazın.
+3. Cloudflare’ın verdiği `workers.dev` adresini `index.html` içindeki `proxyEndpoint` değerine yazın.
 4. Güncellenen dosyaları GitHub `main` dalına gönderin. Pages otomatik yayımlandığında Android Chrome’da LoopSticker’ı ana ekrana ekleyin.
 5. İstek sınırı dolarsa Worker yeni istekleri reddeder; tekrar ücretsiz çalışacağı günlük sıfırlamayı bekleyin. Bu uygulama hiçbir ücretli yükseltme yapmaz.
 
