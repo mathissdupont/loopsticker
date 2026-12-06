@@ -1,0 +1,9 @@
+{
+  "name": "loopsticker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tools/check.mjs",
+    "test:browser": "node tools/check_browser.mjs"
+  }
+}
