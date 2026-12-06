@@ -1,5 +1,5 @@
-const CACHE_NAME = "loopsticker-shell-v2";
-const SHELL = ["./", "./manifest.webmanifest", "./app.js", "./media.js", "./config.js", "./icons/icon-192.png", "./icons/icon-512.png"];
+const CACHE_NAME = "loopsticker-shell-v3";
+const SHELL = ["./", "./manifest.webmanifest", "./app.js", "./media.js", "./engine.js", "./mp4.js", "./config.js", "./vendor/ffmpeg/index.js", "./vendor/ffmpeg/classes.js", "./vendor/ffmpeg/const.js", "./vendor/ffmpeg/utils.js", "./vendor/ffmpeg/errors.js", "./vendor/ffmpeg/worker.js", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)));
@@ -8,7 +8,7 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("loopsticker-") && key !== CACHE_NAME).map((key) => caches.delete(key))))
+    caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("loopsticker-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key))))
   );
   self.clients.claim();
 });

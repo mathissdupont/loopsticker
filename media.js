@@ -15,7 +15,7 @@ export function conversionArgs(format,input,start,duration,quality=62){
   const square='fps=12,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2';
   if(format==='mp4')return [...common,'-vf',square+':color=black','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-profile:v','baseline','-movflags','+faststart','-threads','1','output.mp4'];
   if(format==='gif')return [...common,'-vf',square+':color=0x00000000,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3','-loop','0','-threads','1','output.gif'];
-  return [...common,'-vf',square+':color=0x00000000','-loop','0','-c:v','libwebp_anim','-lossless','0','-compression_level','6','-q:v',String(quality),'-threads','1','output.webp'];
+  return [...common,'-vf',square+':color=0x00000000','-loop','0','-c:v','libwebp_anim','-lossless','0','-compression_level','3','-q:v',String(quality),'-threads','1','output.webp'];
 }
 const ascii=(bytes,at,length)=>String.fromCharCode(...bytes.subarray(at,at+length));
 const uint24=(bytes,at)=>bytes[at]+bytes[at+1]*256+bytes[at+2]*65536;

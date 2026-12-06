@@ -1,14 +1,18 @@
+import {getEngine} from './engine.js';
+import {readMp4Info} from './mp4.js';
 import {FORMATS,clipOptions,conversionArgs,gifInfo,inspectAnimation} from './media.js';
 
 const $=id=>document.getElementById(id);
 const proxyEndpoint=window.LOOPSTICKER_PROXY_URL||'';
 const maxUpload=100*1024*1024;
-let ffmpeg=null,engineReady=false,selectedFile=null,sourceUrl=null,resultUrl=null,resultBlob=null,resultFormat='mp4',busy=false,lastFfmpegLog='';
+let ffmpeg=null,selectedFile=null,sourceUrl=null,resultUrl=null,resultBlob=null,resultFormat='mp4',busy=false,lastFfmpegLog='';
+let sourceInfoPromise=Promise.resolve(null);
+const resultCache=new Map();
 let platform=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1?'iphone':/Android/.test(navigator.userAgent)?'android':'desktop';
 function status(message,kind=''){const e=$('status');e.textContent=message;e.className='status show '+kind;}
 const errorMessage=error=>typeof error==='string'?error:error?.message||'Bilinmeyen hata';
 function currentFormat(){return $('output-format').value;}
-function setBusy(value){busy=value;for(const id of ['convert','load-url','file-input','start-time','clip-length','output-format'])$(id).disabled=value;}
+function setBusy(value){busy=value;for(const id of ['convert','load-url','file-input','start-time','clip-length','output-format','use-original'])$(id).disabled=value;}
 function clearResult(){
   $('result-video').pause();$('result-video').removeAttribute('src');$('result-video').load();$('result-image').removeAttribute('src');
   if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=null;resultBlob=null;$('download').removeAttribute('href');$('open-output').removeAttribute('href');$('result').classList.remove('show');$('handoff').hidden=true;
@@ -24,7 +28,9 @@ function setFile(file){
   if(!file||busy)return;
   if(file.size>maxUpload){status('Dosya 100 MB sınırını aşıyor. Daha küçük bir dosya seç.','error');return;}
   if(!file.type.startsWith('video/')&&file.type!=='image/gif'&&!/\.(mp4|mov|webm|gif|m4v)$/i.test(file.name)){status('GIF veya video dosyası seç.','error');return;}
-  clearResult();if(sourceUrl)URL.revokeObjectURL(sourceUrl);selectedFile=file;sourceUrl=URL.createObjectURL(file);
+  clearResult();resultCache.clear();if(sourceUrl)URL.revokeObjectURL(sourceUrl);selectedFile=file;sourceUrl=URL.createObjectURL(file);
+  sourceInfoPromise=readMp4Info(file);$('quick-video').hidden=true;
+  sourceInfoPromise.then(info=>{if(selectedFile===file)$('quick-video').hidden=!info;});
   $('media-fallback').hidden=true;$('file-name').textContent='Seçildi: '+file.name+' · '+(file.size/1048576).toFixed(1)+' MB';
   preview(sourceUrl,file.type==='image/gif'||/\.gif$/i.test(file.name)?'gif':'mp4');
 }
@@ -46,28 +52,6 @@ async function loadPost(raw){
     status('Hareketli medya hazır. Bölümü ve aktarım yöntemini seç.','success');
   }catch(error){status(errorMessage(error),'error');}finally{setBusy(false);$('load-url').textContent='Bağlantıyı al ↗';}
 }
-async function fetchCdnBlobURL(url,mime,label){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),150000);
-  try{
-    const response=await fetch(url,{signal:controller.signal,cache:'force-cache'});if(!response.ok)throw Error(label+' indirilemedi (HTTP '+response.status+').');
-    if(!response.body?.getReader)return URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:mime}));
-    const reader=response.body.getReader(),chunks=[];let loaded=0;
-    while(true){const part=await reader.read();if(part.done)break;chunks.push(part.value);loaded+=part.value.byteLength;status('Dönüştürücü indiriliyor: '+label+' · '+(loaded/1048576).toFixed(1)+' MB');}
-    return URL.createObjectURL(new Blob(chunks,{type:mime}));
-  }catch(error){if(error.name==='AbortError')throw Error(label+' zamanında yüklenemedi. Bağlantını kontrol edip tekrar dene.');throw error;}finally{clearTimeout(timer);}
-}
-async function loadEngine(){
-  if(engineReady)return;const urls=[];let timer;
-  try{
-    status('Dönüştürücü hazırlanıyor…');const {FFmpeg}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');
-    ffmpeg=new FFmpeg();ffmpeg.on('log',event=>{lastFfmpegLog=event.message||'';});ffmpeg.on('progress',event=>{if(Number.isFinite(event.progress))status('Hareketli çıktı hazırlanıyor… '+Math.max(0,Math.min(100,Math.round(event.progress*100)))+'%');});
-    const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
-    const coreURL=await fetchCdnBlobURL(base+'/ffmpeg-core.js','text/javascript','JavaScript');urls.push(coreURL);
-    const wasmURL=await fetchCdnBlobURL(base+'/ffmpeg-core.wasm','application/wasm','WASM');urls.push(wasmURL);
-    const classWorkerURL=URL.createObjectURL(new Blob(["import 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js';"],{type:'text/javascript'}));urls.push(classWorkerURL);
-    status('Dönüştürücü başlatılıyor…');await Promise.race([ffmpeg.load({classWorkerURL,coreURL,wasmURL}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Dönüştürücü başlatılamadı. Sayfayı yenileyip tekrar dene.')),90000);})]);engineReady=true;
-  }catch(error){try{ffmpeg?.terminate();}catch{}ffmpeg=null;engineReady=false;throw error;}finally{clearTimeout(timer);urls.forEach(url=>URL.revokeObjectURL(url));}
-}
 async function mp4Info(blob){
   const url=URL.createObjectURL(blob),video=document.createElement('video');video.muted=true;video.preload='metadata';
   try{return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{video.removeAttribute('src');video.load();reject(Error('Video önizlemesi zamanında açılamadı.'));},15000);video.onloadedmetadata=()=>{clearTimeout(timer);if(video.videoWidth!==512||video.videoHeight!==512||!Number.isFinite(video.duration)||video.duration<.08||video.duration>5.1)reject(Error('Çıktının video boyutu veya süresi geçersiz.'));else resolve({width:video.videoWidth,height:video.videoHeight,durationMs:video.duration*1000});};video.onerror=()=>{clearTimeout(timer);reject(Error('Tarayıcı MP4 çıktısını açamadı. GIF yöntemini deneyebilirsin.'));};video.src=url;});}
@@ -75,6 +59,7 @@ async function mp4Info(blob){
 }
 function updateFormat(){
   const format=currentFormat(),option=FORMATS[format];clearResult();$('clip-length').max=String(option.maxDuration);if(Number($('clip-length').value)>option.maxDuration)$('clip-length').value=String(option.maxDuration);
+  $('spec-dimensions').textContent='512×512';
   $('duration-label').textContent='Bölüm süresi (en fazla '+option.maxDuration+' sn)';$('convert').textContent=option.action;
   $('route-explainer').textContent=format==='mp4'?'Videoyu kaydet; WhatsApp’ın Çıkartmalar → Oluştur bölümünde seç. Ek bir sticker uygulaması gerektirmez.':format==='gif'?'Hareketli GIF üretir. iPhone’da WhatsApp içindeki kopyala/yapıştır yöntemi denenebilir; her cihazda aynı sonucu garanti etmez.':'Paket içe aktarma uygulamaları için animasyonlu WebP üretir. Dosyayı paylaşmak tek başına WhatsApp’a sticker paketi kurmaz.';
   $('spec-size').textContent=format==='webp'?'≤500 KB':format==='gif'?'GIF':'MP4';$('spec-size-label').textContent=format==='webp'?'dosya boyutu':'hareketli çıktı';$('spec-duration').textContent='≤'+option.maxDuration+' sn';
@@ -101,33 +86,44 @@ function renderGuide(){
   $('method-source').href=resultFormat==='gif'?'https://www.techbook-magazine.com/mobile-lifestyle/whatsapp-trick-turns-gifs-into-animated-stickers-heres-how-it-works':resultFormat==='webp'?'https://github.com/WhatsApp/stickers/blob/main/Android/README.md':'https://blog.whatsapp.com/new-feature-roundup-updates-to-stickers-calls-channels-status-and-more';
   $('method-source').textContent=resultFormat==='gif'?'iPhone yönteminin bağımsız testi ↗':resultFormat==='webp'?'WhatsApp’ın paket gereksinimleri ↗':'WhatsApp’ın video sticker duyurusu ↗';
 }
-function showResult(blob,format,info){
+function showResult(blob,format,info,mode='converted'){
   resultBlob=blob;resultFormat=format;resultUrl=URL.createObjectURL(blob);const option=FORMATS[format];
   $('result-video').hidden=format!=='mp4';$('result-image').hidden=format==='mp4';if(format==='mp4'){$('result-video').src=resultUrl;}else $('result-image').src=resultUrl;
   $('result-title').textContent=format==='mp4'?'WhatsApp için videon hazır':format==='gif'?'Hareketli GIF’in hazır':'Animasyonlu WebP hazır';
-  $('result-meta').textContent='512 × 512 · '+(blob.size/1024).toFixed(0)+' KB · '+(info.durationMs/1000).toFixed(2)+' sn'+(info.frames?' · '+info.frames+' kare':'')+' · '+format.toUpperCase();
+  $('result-meta').textContent=info.width+' × '+info.height+' · '+(blob.size/1024).toFixed(0)+' KB · '+(info.durationMs/1000).toFixed(2)+' sn'+(info.frames?' · '+info.frames+' kare':'')+' · '+format.toUpperCase();
   $('download').href=resultUrl;$('download').download='loopsticker.'+option.extension;$('download').textContent=option.download;$('open-output').href=resultUrl;
   const file=new File([blob],'loopsticker.'+option.extension,{type:option.mime});$('share-output').hidden=!navigator.canShare?.({files:[file]});
-  $('result').classList.add('show');$('handoff').hidden=false;preview(resultUrl,format);renderGuide();status('Hareketli çıktı hazır. Aşağıdaki cihaz adımlarını izleyerek WhatsApp’ta devam et.','success');
+  $('spec-dimensions').textContent=info.width+'×'+info.height;
+  $('spec-duration').textContent=(info.durationMs/1000).toFixed(2)+' sn';
+  $('result').classList.add('show');$('handoff').hidden=false;preview(resultUrl,format);renderGuide();status(mode==='original'?'Video dönüştürülmeden hazır. Tam kaynak video indirilecek; bölümünü ve kırpmasını WhatsApp’ta seç.':mode==='cache'?'Daha önce hazırladığın çıktı anında açıldı. WhatsApp adımları aşağıda.':'Hareketli çıktı hazır. Aşağıdaki cihaz adımlarını izleyerek WhatsApp’ta devam et.','success');
 }
 async function convert(){
   if(busy)return;if(!selectedFile){status('Önce X bağlantısı ekle veya GIF/video dosyası seç.','error');return;}
   const format=currentFormat();let options;try{options=clipOptions(format,$('start-time').value,$('clip-length').value);}catch(error){status(error.message,'error');return;}
   const file=selectedFile,input='input-'+Date.now()+(/\.gif$/i.test(file.name)||file.type==='image/gif'?'.gif':'.mp4'),name='output.'+FORMATS[format].extension;
   clearResult();setBusy(true);status('Seçilen bölüm hazırlanıyor…');
+  const key=JSON.stringify([format,options.start,options.duration]);
   try{
+    const cached=resultCache.get(key);if(cached){showResult(cached.blob,format,cached.info,'cache');return;}
+    const original=await sourceInfoPromise;
+    if(format==='mp4'&&original&&!original.hasAudio&&options.start===0&&original.durationMs<=options.duration*1000&&original.durationMs<=5000){showResult(new Blob([file],{type:'video/mp4'}),'mp4',original,'original');return;}
     const source=new Uint8Array(await file.arrayBuffer());if(file.type==='image/gif'||/\.gif$/i.test(file.name)){const info=gifInfo(source);if(info.frames<2)throw Error('Kaynak GIF tek kare içeriyor. Hareketli bir GIF seç.');if(info.durationMs&&options.start*1000>=info.durationMs)throw Error('Başlangıç zamanı GIF’in süresini aşıyor. Daha erken bir bölüm seç.');}
-    await loadEngine();await ffmpeg.writeFile(input,source);let bytes;
+    ffmpeg=await getEngine(status,message=>{lastFfmpegLog=message;});await ffmpeg.writeFile(input,source);let bytes;
     for(const [i,quality]of (format==='webp'?[62,52,42,32,22]:[62]).entries()){
       status(i?'Animasyon 500 KB sınırına sığdırılıyor…':'Hareket korunarak '+format.toUpperCase()+' hazırlanıyor…');
       const exitCode=await ffmpeg.exec(conversionArgs(format,input,options.start,options.duration,quality));if(exitCode!==0)throw Error(lastFfmpegLog||'Dönüştürücü çıktı oluşturamadı.');
       bytes=await ffmpeg.readFile(name);await ffmpeg.deleteFile(name);if(format!=='webp'||bytes.byteLength<=500*1024)break;
     }
     if(!bytes?.byteLength)throw Error('Seçilen bölümde kare bulunamadı. Başlangıç ve süreyi kontrol et.');
-    const blob=new Blob([bytes],{type:FORMATS[format].mime}),info=format==='mp4'?await mp4Info(blob):inspectAnimation(format,bytes);showResult(blob,format,info);
+    const blob=new Blob([bytes],{type:FORMATS[format].mime}),info=format==='mp4'?await mp4Info(blob):inspectAnimation(format,bytes);if(blob.size<=5*1024*1024){if(resultCache.size>=3)resultCache.delete(resultCache.keys().next().value);resultCache.set(key,{blob,info});}showResult(blob,format,info);
   }catch(error){status('Dönüştürme hatası: '+errorMessage(error),'error');}
   finally{if(ffmpeg){try{await ffmpeg.deleteFile(input);}catch{}try{await ffmpeg.deleteFile(name);}catch{}}setBusy(false);}
 }
+$('use-original').addEventListener('click',async()=>{
+  if(busy||!selectedFile)return;const file=selectedFile;setBusy(true);
+  try{const info=await sourceInfoPromise;if(!info)throw Error('Bu kaynak için normal dönüştürmeyi kullan.');$('output-format').value='mp4';updateFormat();showResult(new Blob([file],{type:'video/mp4'}),'mp4',info,'original');}
+  catch(error){status(errorMessage(error),'error');}finally{setBusy(false);}
+});
 $('file-input').addEventListener('change',event=>setFile(event.target.files[0]));
 const dz=$('dropzone');for(const type of ['dragenter','dragover'])dz.addEventListener(type,event=>{event.preventDefault();dz.classList.add('drag');});for(const type of ['dragleave','drop'])dz.addEventListener(type,event=>{event.preventDefault();dz.classList.remove('drag');});dz.addEventListener('drop',event=>setFile(event.dataTransfer.files[0]));
 $('url-form').addEventListener('submit',event=>{event.preventDefault();loadPost($('post-url').value.trim());});$('convert').addEventListener('click',convert);$('output-format').addEventListener('change',updateFormat);

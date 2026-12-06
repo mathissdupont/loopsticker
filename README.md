@@ -8,7 +8,7 @@ Herkese açık X gönderilerindeki GIF/videoyu alır; hareketini koruyarak kısa
 
 1. X bağlantısını yapıştırın veya kendi hareketli GIF/video dosyanızı seçin.
 2. **WhatsApp’ta oluştur (video · önerilen)** yöntemini seçin. Başlangıç ve en fazla 5 saniyelik bölümü belirleyin.
-3. **Videoyu hazırla → Videoyu indir** ile kısa, sessiz, kare MP4 alın. iPhone’da Dosyayı paylaş → Videoyu Kaydet ile Fotoğraflar’a kaydetme seçeneği de kullanılabilir.
+3. Uygun MP4 kaynaklarında **Videoyu doğrudan kullan ⚡** ile dönüştürmeden tam videoyu alın; bölümünü WhatsApp’ta seçin. Bu hızlı yol kaynak boyutunu ve sesini değiştirmez. Kısa, sessiz, seçilen bölümün tamamına sığan H.264 MP4 kaynakları normal hazırlama düğmesinde de otomatik olarak yeniden kodlanmadan kullanılır. Diğer kaynaklarda **Videoyu hazırla → Videoyu indir** kısa, sessiz, kare MP4 üretir. iPhone’da Dosyayı paylaş → Videoyu Kaydet ile Fotoğraflar’a kaydetme seçeneği de kullanılabilir.
 4. Telefonda WhatsApp’ta bir sohbet açın; **Çıkartmalar → Oluştur** bölümünde videoyu seçin, hareketli önizlemeyi kontrol edin ve gönderin.
 
 WhatsApp video seçeneğinin görünmesi cihaz/sürüme bağlıdır. Bu seçenek görünmüyorsa WhatsApp’ı güncelleyin; hâlâ yoksa aşağıdaki GIF yöntemi denenebilir. WhatsApp Web’in GIF dosyasını tek kareye çevirebildiği için bilgisayar adımları telefondaki oluşturucuyla devam eder. Desteklenmeyen bir tarayıcı protokolüyle otomatik aktarım yapıldığı iddia edilmez.
@@ -34,6 +34,18 @@ WhatsApp video seçeneğinin görünmesi cihaz/sürüme bağlıdır. Bu seçenek
 
 Otomatik testler gerçek FFmpeg/WASM ile üretilen MP4, GIF ve WebP dosyalarının **çözümlenen karelerindeki renk değişimini** doğrular; tek karelik GIF kaynakları reddedilir. Testler WhatsApp hesabından mesaj göndermez. Telefonda WhatsApp’ın oluşturucusuna aktarım ve iPhone yapıştırma davranışı, kullanıcının gerçek cihazında ayrıca denenmelidir.
 
+## Hazırlama hızını iyileştirme
+
+- Uygun MP4 dosyalarının hızlı yolunda FFmpeg yüklenmez; video içeriği değiştirilmeden indirmeye açılır. Yalnızca küçük MP4 metadata kutuları okunur; büyük video gövdesi tekrar belleğe kopyalanmaz.
+- GIF/WebP veya kırpma gerektiğinde yaklaşık 32 MB FFmpeg çekirdeği ilk kullanımda indirilir. Sürümü sabit çekirdek dosyaları Cache Storage’da saklanır; siteyi yeniledikten sonra da tekrar CDN isteği gerekmez. Tarayıcı depolamayı reddederse dönüşüm ağ üzerinden devam eder. Medya dosyaları bu kalıcı önbelleğe yazılmaz.
+- Küçük yükleyici modülleri aynı siteden yüklenir. Çekirdeğin JS/WASM dosyaları paralel hazırlanır; indirme durumunun ekrana yazılması sınırlanır.
+- Aynı kaynak, bölüm ve format için son üç küçük çıktı yalnızca sayfa belleğinde tekrar kullanılır. Yeni kaynak seçilince temizlenir.
+- WebP kodlayıcısında sıkıştırma seviyesi 6 yerine 3 kullanılır; 512×512, hareketli kareler, 500 KB ve süre kontrolleri korunur. Gerekirse kalite azaltılarak boyut sınırına tekrar sığdırılır.
+
+Yerel masaüstü Chrome ölçümünde 5 saniye/60 kare 512×512 `testsrc2` klibi, aynı kaliteyle seviye 6’da 16,24 sn / 523.606 bayt; seviye 3’te 1,47 sn / 533.220 bayt üretti. Bu örnekte iki ilk çıktı da 500 KB’yi aştığından uygulamanın kalite azaltma adımı ayrıca gereklidir. Küçük hazır MP4 hızlı yolu 19 ms, sayfa yenilendikten sonra CDN engelliyken önbellekteki motorla kırpma 331 ms ölçüldü. Bunlar bu bilgisayara ve örneklere aittir; telefon/ağ için hız garantisi değildir.
+
+Tarayıcı testleri kaynak MP4 ile indirilen dosyanın birebir aynı olduğunu, hızlı yolun motor istemediğini, tekrar hazırlamanın bellekteki sonucu kullandığını ve sayfa yenilendikten sonra CDN engelliyken motor önbelleğiyle gerçek kodlamanın çalıştığını doğrular. İsteğe bağlı `LOOP_BENCH=1` ortam değişkeni `node tools/check_browser.mjs` çalışmasına yukarıdaki sentetik WebP karşılaştırmasını ekler.
+
 ## Ücretsiz mimari
 
 - Ön yüz: GitHub Pages (public repository).
@@ -56,6 +68,6 @@ Android Chrome’da siteyi ana ekrana eklerseniz X uygulamasının **Paylaş →
 
 ## Geliştirme
 
-`index.html`, `app.js`, `media.js`, `config.js`, manifest ve service worker statik siteyi oluşturur. Yerel önizleme için `python -m http.server 8080` gibi bir HTTP sunucusu kullanın; `file://` ile modüller/PWA paylaşımı çalışmaz. Worker endpoint’i ayarlanmadan X URL’si akışı çalışmaz; dosya dönüştürme kullanılabilir. Dönüştürücünün ilk yüklemesi internetten FFmpeg çekirdeğini indirir.
+`index.html`, `app.js`, `media.js`, `mp4.js`, `engine.js`, `vendor/ffmpeg/`, `config.js`, manifest ve service worker statik siteyi oluşturur. Yerel önizleme için `python -m http.server 8080` gibi bir HTTP sunucusu kullanın; `file://` ile modüller/PWA paylaşımı çalışmaz. Worker endpoint’i ayarlanmadan X URL’si akışı çalışmaz; dosya dönüştürme kullanılabilir. Dönüştürücünün ilk yüklemesi internetten FFmpeg çekirdeğini indirir.
 
 Kontroller: `node tools/check.mjs` ve `node tools/check_browser.mjs`. Tarayıcı testi güncel Chrome/Chromium ve internet bağlantısı gerektirir; gerekirse çalıştırılacak tarayıcıyı `LOOP_CHROME` ortam değişkeniyle belirtin. Ek npm paketi gerekmez. Test medyası programatik üretilir; üçüncü taraf videoları ve WhatsApp hesabı kullanılmaz.
